@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Inventaris Sie Perlengkapan Bidang II 2026</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27><text y=%27.9em%27 font-size=%2790%27>🏕️</text></svg>">
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<style>
+.inp{width:100%;border:1px solid #cbd5e1;border-radius:.5rem;padding:.5rem;background:#fff;font-size:.9rem}
+.btn{background:#166534;color:#fff;border-radius:.5rem;padding:.45rem .9rem;font-size:.85rem}
+.btn2{background:#e2e8f0;color:#1e293b}.btnr{background:#dc2626}.btny{background:#ca8a04}
+#printArea{display:none}
+@media print{body>*:not(#printArea){display:none!important}#printArea{display:block!important}}
+</style></head>
+<body class="bg-slate-100 text-slate-800">
+<header class="sticky top-0 z-20 bg-green-800 text-white px-4 py-3 flex items-center justify-between">
+  <div><div class="font-bold leading-tight">Inventaris Perlengkapan</div>
+  <div class="text-xs text-green-200">Sie Perlengkapan Bidang II · 2026 <span id="role"></span></div></div>
+  <button id="btnLogin" onclick="loginBtn()" class="text-xs bg-white/20 rounded px-3 py-1.5">Login Admin</button>
+</header>
+<main id="app" class="max-w-5xl mx-auto p-3 pb-24"><p class="p-6 text-center text-slate-500">Memuat data…</p></main>
+<nav id="nav" class="fixed bottom-0 inset-x-0 bg-white border-t flex text-xs z-20"></nav>
+<div id="modal" class="hidden fixed inset-0 z-30 bg-black/50 flex items-end sm:items-center justify-center">
+  <div id="mbox" class="bg-white w-full sm:max-w-lg max-h-[90vh] overflow-auto rounded-t-2xl sm:rounded-2xl p-4"></div></div>
+<div id="toast" class="hidden"></div>
+<div id="printArea"></div>
+
+<script>
+const S={admin:false,pin:'',pic:'',inv:[],loans:[],mut:[],today:'',view:'dash',cart:{},q:'',lok:'',kat:'',kon:'',ls:'',lapKat:'',form:{}};
+const KON=['Baik','Sedang','Buruk','Rusak','Hilang'];
+const KAT=['Tenda & Tidur','Alat Masak','Pertukangan & Umum','Kesekretariatan'];
+const LOK=['Sekretariat','Depan Sekretariat','Gudang'];
+const SH={Inv_Sekretariat:['Sekretariat','Kesekretariatan'],Inv_Depan_Sekretariat:['Depan Sekretariat','Kesekretariatan'],Inv_Gudang_Umum:['Gudang','Pertukangan & Umum'],Inv_Divisi_Tenda_Gunung:['Gudang','Tenda & Tidur'],Inv_Alat_Masak:['Gudang','Alat Masak']};
+const kc={Baik:'bg-green-100 text-green-800',Sedang:'bg-yellow-100 text-yellow-800',Buruk:'bg-red-100 text-red-800',Rusak:'bg-red-100 text-red-800',Hilang:'bg-red-100 text-red-800'};
+const sc={'Menunggu Approval':'bg-slate-200 text-slate-700',Dipinjam:'bg-yellow-100 text-yellow-800',Dikembalikan:'bg-green-100 text-green-800',Terlambat:'bg-red-100 text-red-800',Bermasalah:'bg-red-100 text-red-800'};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const bd=(t,m)=>`<span class="px-2 py-0.5 rounded-full text-xs font-medium whitespace-nowrap ${m[t]||'bg-slate-100'}">${esc(t)}</span>`;
+const empty='<p class="p-6 text-center text-slate-500">Tidak ada data.</p>';
+// GANTI dengan URL Web App Apps Script Anda (berakhiran /exec)
+const API_URL='GANTI_DENGAN_URL_WEB_APP_APPS_SCRIPT';
+const run=async(fn,...a)=>{if(API_URL.indexOf('GANTI')===0)throw new Error('API_URL di index.html belum diisi.');
+  const r=await fetch(API_URL,{method:'POST',body:JSON.stringify({fn:fn,args:a})});const j=await r.json();if(!j.ok)throw new Error(j.error);return j.data};
+const mdl=h=>{$('mbox').innerHTML=h;$('modal').classList.remove('hidden')};
+const closeM=()=>$('modal').classList.add('hidden');
+$('modal').onclick=e=>{if(e.target.id==='modal')closeM()};
+function toast(m,e){const t=$('toast');t.textContent=m;t.className='fixed bottom-20 inset-x-4 z-40 text-center text-sm text-white rounded-lg p-2 shadow '+(e?'bg-red-600':'bg-green-700');setTimeout(()=>t.className='hidden',4000)}
+async function reload(){const d=await run('api_load',S.pin);S.admin=d.admin;S.today=d.today;S.inv=d.inv;S.loans=d.loans;S.mut=d.mut;render()}
+async function act(fn,ok){try{await fn();await reload();if(ok)toast(ok);return true}catch(e){toast(e.message,true);return false}}
+
+/* ---------- render ---------- */
+function render(){
+  $('role').textContent=S.admin?'· Admin':'';$('btnLogin').textContent=S.admin?'Keluar':'Login Admin';
+  const n=Object.keys(S.cart).length;
+  const tabs=[['dash','🏠','Beranda'],['cat','📦','Katalog'],['pinjam','🛒','Pinjam'+(n?' ('+n+')':'')],['loans','📋','Peminjaman']];
+  if(S.admin)tabs.push(['mut','🕑','Mutasi']);tabs.push(['lap','🖨️','Laporan']);
+  $('nav').innerHTML=tabs.map(t=>`<button onclick="go('${t[0]}')" class="flex-1 py-2 ${S.view===t[0]?'text-green-800 font-bold bg-green-50':'text-slate-500'}"><div class="text-lg leading-none">${t[1]}</div>${t[2]}</button>`).join('');
+  if(S.view==='mut'&&!S.admin)S.view='dash';
+  $('app').innerHTML=({dash,cat,pinjam,loans,mut,lap})[S.view]();
+  if(S.view==='cat')list();
+}
+const go=v=>{S.view=v;render();scrollTo(0,0)};
+const sumBy=(k,f)=>{const m={};S.inv.forEach(o=>{m[o[k]]=(m[o[k]]||0)+(o[f]||0)});return m};
+const active=()=>S.loans.filter(l=>l.status==='Dipinjam'||l.status==='Terlambat');
+
+function dash(){
+  const kon=(...k)=>S.inv.filter(o=>k.includes(o.kondisi)).reduce((a,o)=>a+o.total,0);
+  const tot=S.inv.reduce((a,o)=>a+o.total,0),ac=active(),late=ac.filter(l=>l.status==='Terlambat');
+  const pend=new Set(S.loans.filter(l=>l.status==='Menunggu Approval').map(l=>l.id)).size;
+  const card=(t,v,c)=>`<div class="rounded-xl p-3 ${c}"><div class="text-2xl font-bold">${v}</div><div class="text-xs">${t}</div></div>`;
+  const tbl=(t,k)=>{const a=sumBy(k,'total'),b=sumBy(k,'tersedia'),c=sumBy(k,'dipinjam');return `<div class="bg-white rounded-xl p-3 shadow-sm"><div class="font-semibold mb-1">${t}</div><table class="w-full text-sm"><tr class="text-xs text-slate-500 text-left"><th>Nama</th><th>Total</th><th>Ada</th><th>Pinjam</th></tr>${Object.keys(a).sort().map(n=>`<tr class="border-t"><td>${esc(n)}</td><td>${a[n]}</td><td class="text-green-700">${b[n]}</td><td class="text-yellow-700">${c[n]}</td></tr>`).join('')}</table></div>`};
+  return `<div class="space-y-3">
+  ${late.length?`<div class="bg-red-50 border border-red-300 text-red-800 rounded-xl p-3 text-sm">⚠️ <b>${late.length} item terlambat dikembalikan.</b><ul class="list-disc pl-5 mt-1">${late.map(l=>`<li>${esc(l.namaBarang)} × ${l.jumlah} — ${esc(l.nama)} (batas ${l.rencana})</li>`).join('')}</ul></div>`:''}
+  ${S.admin&&pend?`<div class="bg-yellow-50 border border-yellow-300 text-yellow-800 rounded-xl p-3 text-sm cursor-pointer" onclick="go('loans')">🔔 ${pend} pengajuan menunggu approval</div>`:''}
+  <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">${card('Total unit aset',tot,'bg-white shadow-sm')}${card('Kondisi Baik',kon('Baik'),'bg-green-100 text-green-800')}${card('Kondisi Sedang',kon('Sedang'),'bg-yellow-100 text-yellow-800')}${card('Buruk / Perlu Perbaikan',kon('Buruk','Rusak'),'bg-red-100 text-red-800')}</div>
+  <div class="grid sm:grid-cols-2 gap-3">${tbl('Per Lokasi','lokasi')}${tbl('Per Divisi Alat','kategori')}</div>
+  <div class="bg-white rounded-xl p-3 shadow-sm"><div class="font-semibold mb-1">Sedang dipinjam (${ac.length})</div>${ac.length?`<ul class="text-sm divide-y">${ac.map(l=>`<li class="py-1 flex justify-between gap-2"><span>${esc(l.namaBarang)} × ${l.jumlah} <span class="text-slate-500">— ${esc(l.nama)}</span></span>${bd(l.status==='Terlambat'?'Terlambat':'s/d '+l.rencana,l.status==='Terlambat'?sc:{['s/d '+l.rencana]:sc.Dipinjam})}</li>`).join('')}</ul>`:'<p class="text-sm text-slate-500">Tidak ada.</p>'}</div></div>`;
+}
+
+/* ---------- katalog ---------- */
+const sel=(k,arr,ph)=>`<select class="inp" onchange="S.${k}=this.value;list()"><option value="">${ph}</option>${arr.map(v=>`<option ${S[k]===v?'selected':''}>${esc(v)}</option>`).join('')}</select>`;
+function cat(){return `<div class="space-y-2"><div class="flex gap-2"><input class="inp" placeholder="Cari nama / kode / merek…" value="${esc(S.q)}" oninput="S.q=this.value;list()">${S.admin?'<button class="btn whitespace-nowrap" onclick="itemForm()">+ Barang</button>':''}</div><div class="grid grid-cols-3 gap-2">${sel('lok',LOK,'Lokasi')}${sel('kat',KAT,'Divisi')}${sel('kon',KON,'Kondisi')}</div><div id="list" class="space-y-2"></div></div>`}
+function filt(){const q=S.q.toLowerCase();return S.inv.filter(o=>(!S.lok||o.lokasi===S.lok)&&(!S.kat||o.kategori===S.kat)&&(!S.kon||o.kondisi===S.kon)&&(!q||(o.nama+' '+o.kode+' '+o.merek+' '+o.id).toLowerCase().includes(q)))}
+function list(){const f=filt();$('list').innerHTML=f.length?f.map(o=>{const ok=o.tersedia>0&&o.kondisi!=='Rusak'&&o.kondisi!=='Hilang';return `<div class="bg-white rounded-xl p-3 shadow-sm"><div class="flex justify-between gap-2 cursor-pointer" onclick="detail('${o.id}')"><div><div class="font-semibold">${esc(o.nama)} ${o.kode?`<span class="text-xs text-slate-500">(${esc(o.kode)})</span>`:''}</div><div class="text-xs text-slate-500">${esc(o.lokasi)} · ${esc(o.kategori)}${o.merek?' · '+esc(o.merek):''}</div></div>${bd(o.kondisi,kc)}</div><div class="flex justify-between items-center mt-2 text-sm"><span class="font-medium ${o.tersedia>0?'text-green-700':'text-red-600'}">Tersedia ${o.tersedia}/${o.total}${o.dipinjam?` <span class="text-yellow-700">· dipinjam ${o.dipinjam}</span>`:''}</span><button class="btn ${ok?'':'opacity-40'}" ${ok?'':'disabled'} onclick="addCart('${o.id}')">+ Keranjang</button></div></div>`}).join(''):empty}
+const parts=w=>{const m=String(w).match(/C:\s*([^|]*)\|\s*O:\s*([^|]*)\|\s*I:\s*(.*)/);return m?[['Cover (C)',m[1]],['Outer (O)',m[2]],['Inner (I)',m[3]]]:null};
+function detail(id){const o=S.inv.find(x=>x.id===id);if(!o)return;const p=String(o.kode).startsWith('SB-')?parts(o.warna):null;
+  const bag=/bagian tenda/i.test(o.nama)&&o.catatan;
+  mdl(`<div class="flex justify-between"><h3 class="font-bold text-lg">${esc(o.nama)}</h3>${bd(o.kondisi,kc)}</div><p class="text-xs text-slate-500 mb-2">${esc(o.id)}${o.kode?' · '+esc(o.kode):''} · ${esc(o.lokasi)} · ${esc(o.kategori)}</p>
+  <div class="text-sm space-y-1"><div>Merek: ${esc(o.merek||'-')}</div><div>Stok: ${o.tersedia} tersedia / ${o.total} total / ${o.dipinjam} dipinjam</div>
+  ${p?`<div class="grid grid-cols-3 gap-2 my-2">${p.map(x=>`<div class="border rounded-lg p-2 text-center"><div class="text-xs text-slate-500">${x[0]}</div><div class="font-medium">${esc(x[1].trim()||'-')}</div></div>`).join('')}</div>`:`<div>Warna/detail: ${esc(o.warna||'-')}</div>`}
+  ${bag?`<ul class="list-disc pl-5">${o.catatan.split('|').map(x=>`<li>${esc(x.trim())}</li>`).join('')}</ul>`:`<div>Catatan: ${esc(o.catatan||'-')}</div>`}
+  ${o.foto?`<a class="text-blue-600 underline" target="_blank" href="${esc(o.foto)}">Lihat foto</a>`:''}</div>
+  <div class="flex gap-2 mt-3 flex-wrap"><button class="btn btn2" onclick="closeM()">Tutup</button>${S.admin?`<button class="btn btny" onclick="itemForm('${o.id}')">Edit / Mutasi</button><button class="btn btnr" onclick="delItem('${o.id}')">Hapus</button>`:''}</div>`)}
+async function delItem(id){const k=prompt('Alasan penghapusan (rongsok/hilang/dll):');if(k===null)return;closeM();await act(()=>run('api_deleteItem',{pin:S.pin,pic:S.pic},id,k),'Barang dihapus & tercatat di log')}
+
+function itemForm(id){
+  const o=id?S.inv.find(x=>x.id===id):{total:1,kondisi:'Baik',kode:'',nama:'',kategori:'',lokasi:'',merek:'',warna:'',catatan:'',foto:''};
+  const f=(k,l,t)=>`<label class="text-xs text-slate-500 block">${l}<input id="if_${k}" type="${t||'text'}" class="inp" value="${esc(o[k])}"></label>`;
+  const s=(k,l,a,ex)=>`<label class="text-xs text-slate-500 block">${l}<select id="if_${k}" class="inp" ${ex||''}>${a.map(v=>`<option ${v===o[k]?'selected':''}>${esc(v)}</option>`).join('')}</select></label>`;
+  mdl(`<h3 class="font-bold mb-2">${id?'Edit / Mutasi: '+esc(o.nama):'Tambah Barang'}</h3><div class="grid grid-cols-2 gap-2">
+  ${id?'':`<div class="col-span-2">${s('sheet','Sheet tujuan',Object.keys(SH),'onchange="sheetChg()"')}</div>`}
+  <div class="col-span-2">${f('nama','Nama Barang')}</div>${f('kode','Kode Unik (SB-1, S-1…)')}${f('merek','Merek')}
+  ${s('kategori','Kategori/Divisi',KAT)}${s('lokasi','Lokasi Simpan',LOK)}${f('total','Jumlah Total','number')}${s('kondisi','Kondisi',KON)}
+  <div class="col-span-2">${f('warna','Warna/Detail (SB: C: .. | O: .. | I: ..)')}</div><div class="col-span-2">${f('catatan','Catatan Spesifik')}</div><div class="col-span-2">${f('foto','Link Foto')}</div>
+  ${id?`<div class="col-span-2"><label class="text-xs text-slate-500 block">Keterangan perubahan (masuk log mutasi)<input id="if_ket" class="inp"></label><label class="text-sm"><input type="checkbox" id="if_ganti"> Ini penggantian barang</label></div>`:''}</div>
+  <div class="flex gap-2 mt-3"><button class="btn" onclick="saveItem('${id||''}')">Simpan</button><button class="btn btn2" onclick="closeM()">Batal</button></div>`);
+  if(!id)sheetChg();
+}
+function sheetChg(){const d=SH[$('if_sheet').value];$('if_lokasi').value=d[0];$('if_kategori').value=d[1]}
+async function saveItem(id){const g=k=>$('if_'+k).value;
+  const it={id:id,sheet:id?'':g('sheet'),kode:g('kode'),nama:g('nama'),kategori:g('kategori'),lokasi:g('lokasi'),merek:g('merek'),warna:g('warna'),total:g('total'),kondisi:g('kondisi'),catatan:g('catatan'),foto:g('foto'),ket:id?g('ket'):'',jenis:id&&$('if_ganti').checked?'Penggantian':''};
+  closeM();await act(()=>run('api_saveItem',{pin:S.pin,pic:S.pic},it),'Tersimpan')}
+
+/* ---------- keranjang & form peminjaman ---------- */
+function addCart(id){const o=S.inv.find(x=>x.id===id);
+  if(o.kondisi==='Buruk'&&!confirm('PERINGATAN: kondisi barang BURUK. Tetap tambahkan?'))return;
+  S.cart[id]=Math.min((S.cart[id]||0)+1,o.tersedia);toast(o.nama+' ditambahkan ke keranjang');render()}
+const setQty=(id,v)=>{const o=S.inv.find(x=>x.id===id);S.cart[id]=Math.max(1,Math.min(Math.floor(+v)||1,o.tersedia))};
+const delCart=id=>{delete S.cart[id];render()};
+function pinjam(){const ids=Object.keys(S.cart).filter(i=>S.inv.some(o=>o.id===i)),F=S.form;
+  const inp=(k,l,t,v)=>`<label class="text-xs text-slate-500 block">${l}<input class="inp" type="${t||'text'}" value="${esc(F[k]||v||'')}" oninput="S.form.${k}=this.value"></label>`;
+  return `<div class="bg-white rounded-xl p-3 shadow-sm space-y-2"><h3 class="font-bold">Form Peminjaman</h3>${inp('nama','Nama Peminjam')}${inp('kontak','NIM / No. HP')}${inp('kegiatan','Divisi / Kegiatan')}
+  <div class="grid grid-cols-2 gap-2">${inp('tgl','Tanggal Pinjam','date',S.today)}${inp('ren','Rencana Kembali','date')}</div>
+  <h3 class="font-bold pt-2">Keranjang (${ids.length})</h3>
+  ${ids.length?ids.map(i=>{const o=S.inv.find(x=>x.id===i);return `<div class="border rounded-lg p-2 flex items-center justify-between gap-2"><div class="text-sm"><b>${esc(o.nama)}</b> <span class="text-xs text-slate-500">(tersedia ${o.tersedia})</span>${o.kondisi==='Buruk'?'<div class="text-xs text-red-600">⚠ Kondisi Buruk</div>':''}</div><div class="flex items-center gap-1"><input type="number" min="1" max="${o.tersedia}" value="${S.cart[i]}" class="inp !w-16" onchange="setQty('${i}',this.value)"><button class="btn btnr" onclick="delCart('${i}')">×</button></div></div>`}).join(''):'<p class="text-sm text-slate-500">Belum ada barang. Tambahkan dari tab Katalog (boleh lintas kategori).</p>'}
+  <button class="btn w-full" onclick="submitLoan()">Ajukan Peminjaman</button></div>`}
+async function submitLoan(){const F=S.form,ids=Object.keys(S.cart);
+  if(!F.nama||!F.kontak||!F.kegiatan||!F.ren||!ids.length)return toast('Lengkapi data dan isi keranjang.',true);
+  try{const r=await run('api_submitLoan',{nama:F.nama,kontak:F.kontak,kegiatan:F.kegiatan,tglPinjam:F.tgl||S.today,rencana:F.ren,items:ids.map(i=>({id:i,qty:S.cart[i]}))});
+    S.cart={};S.form={};S.view='loans';await reload();alert('Pengajuan terkirim. Kode: '+r.id+(r.warnings.length?'\nPeringatan: '+r.warnings.join('; '):'')+'\nMenunggu approval Sie Perlengkapan.')}
+  catch(e){toast(e.message,true)}}
+
+/* ---------- peminjaman ---------- */
+function groups(){const m={};S.loans.forEach(l=>(m[l.id]=m[l.id]||[]).push(l));return Object.keys(m).sort().reverse().map(k=>m[k])}
+function gSt(g){const s=g.map(x=>x.status);for(const k of ['Menunggu Approval','Terlambat','Dipinjam','Bermasalah'])if(s.includes(k))return k;return 'Dikembalikan'}
+function loans(){const gs=groups().filter(g=>!S.ls||gSt(g)===S.ls);
+  return `<select class="inp mb-2" onchange="S.ls=this.value;render()"><option value="">Semua status</option>${Object.keys(sc).map(k=>`<option ${S.ls===k?'selected':''}>${k}</option>`).join('')}</select>`+
+  (gs.map(g=>{const h=g[0],st=gSt(g);return `<div class="bg-white rounded-xl p-3 shadow-sm mb-2"><div class="flex justify-between gap-2"><div><div class="font-semibold">${esc(h.nama)}</div><div class="text-xs text-slate-500">${esc(h.kegiatan)} · ${esc(h.id)}</div><div class="text-xs text-slate-500">Pinjam ${h.tglPinjam} → rencana ${h.rencana}${h.tglKembali?' · kembali '+h.tglKembali:''}</div>${S.admin?`<div class="text-xs text-slate-500">Kontak: ${esc(h.kontak)}</div>`:''}</div>${bd(st,sc)}</div>
+  <ul class="text-sm mt-2 list-disc pl-5">${g.map(x=>`<li>${esc(x.namaBarang)} × ${x.jumlah}${x.kKembali?` <span class="text-xs text-slate-500">(kembali: ${esc(x.kKembali)}${x.catatan?'; '+esc(x.catatan):''})</span>`:''}</li>`).join('')}</ul>
+  ${S.admin?`<div class="flex gap-2 mt-2 flex-wrap">${st==='Menunggu Approval'?`<button class="btn" onclick="approve('${h.id}')">Setujui</button><button class="btn btnr" onclick="reject('${h.id}')">Tolak</button>`:''}${st==='Dipinjam'||st==='Terlambat'?`<button class="btn btny" onclick="retForm('${h.id}')">Proses Pengembalian</button>`:''}<button class="btn btn2" onclick="printBA('${h.id}')">Berita Acara</button></div>`:`<div class="mt-2"><button class="btn btn2" onclick="printBA('${h.id}')">Berita Acara</button></div>`}</div>`}).join('')||empty)}
+const approve=id=>act(()=>run('api_approve',{pin:S.pin,pic:S.pic},id),'Disetujui, stok diperbarui');
+const reject=id=>confirm('Tolak & hapus pengajuan ini?')&&act(()=>run('api_reject',{pin:S.pin,pic:S.pic},id),'Pengajuan ditolak');
+function retForm(id){const g=S.loans.filter(l=>l.id===id&&(l.status==='Dipinjam'||l.status==='Terlambat'));S.ret={id:id,g:g};
+  mdl(`<h3 class="font-bold mb-2">Pengembalian ${esc(id)}</h3>`+g.map((x,i)=>`<div class="border rounded-lg p-2 mb-2"><div class="text-sm font-medium">${esc(x.namaBarang)} × ${x.jumlah} <span class="text-xs text-slate-500">(saat pinjam: ${esc(x.kPinjam)})</span></div><select id="rk${i}" class="inp mt-1">${KON.map(k=>`<option>${k}</option>`).join('')}</select><input id="rc${i}" class="inp mt-1" placeholder="Catatan pengembalian"></div>`).join('')+`<div class="flex gap-2"><button class="btn" onclick="doRet()">Simpan Pengembalian</button><button class="btn btn2" onclick="closeM()">Batal</button></div>`)}
+async function doRet(){const R=S.ret,r=R.g.map((x,i)=>({idBarang:x.idBarang,kondisi:$('rk'+i).value,catatan:$('rc'+i).value}));closeM();await act(()=>run('api_return',{pin:S.pin,pic:S.pic},R.id,r),'Pengembalian tercatat')}
+
+/* ---------- mutasi ---------- */
+function mut(){return `<div class="space-y-2">${S.mut.map(m=>`<div class="bg-white rounded-xl p-3 shadow-sm text-sm"><div class="flex justify-between"><b>${esc(m.nama)}</b><span class="text-xs text-slate-500">${esc(m.tgl)}</span></div><div class="text-xs">${bd(m.jenis,{'Perubahan Kondisi':'bg-yellow-100 text-yellow-800',Penghapusan:'bg-red-100 text-red-800',Penambahan:'bg-green-100 text-green-800',Penggantian:'bg-blue-100 text-blue-800'})} · ${esc(m.id)} · jumlah ${esc(m.jumlah)} · PIC ${esc(m.pic)}</div><div class="text-slate-600 mt-1">${esc(m.ket)}</div></div>`).join('')||empty}</div>`}
+
+/* ---------- laporan ---------- */
+const tableHTML=(h,rows)=>`<table border="1" cellspacing="0" cellpadding="4" style="border-collapse:collapse;width:100%;font-size:12px"><tr>${h.map(x=>`<th style="background:#e2e8f0">${esc(x)}</th>`).join('')}</tr>${rows.map(r=>'<tr>'+r.map(c=>`<td>${esc(c)}</td>`).join('')+'</tr>').join('')}</table>`;
+function rekap(){const H=['ID','Kode','Nama','Divisi','Lokasi','Merek','Detail','Total','Tersedia','Dipinjam','Kondisi','Catatan'];
+  const rows=S.inv.filter(o=>!S.lapKat||o.kategori===S.lapKat).map(o=>[o.id,o.kode,o.nama,o.kategori,o.lokasi,o.merek,o.warna,o.total,o.tersedia,o.dipinjam,o.kondisi,o.catatan]);return [H,rows]}
+function lap(){return `<div class="bg-white rounded-xl p-3 shadow-sm space-y-2"><h3 class="font-bold">Rekap Inventaris</h3><select class="inp" onchange="S.lapKat=this.value"><option value="">Semua divisi</option>${KAT.map(k=>`<option ${S.lapKat===k?'selected':''}>${k}</option>`).join('')}</select>
+  <div class="flex gap-2 flex-wrap"><button class="btn" onclick="xls('Rekap_Inventaris',...rekap())">Unduh Excel</button><button class="btn btn2" onclick="printRekap()">Cetak / Simpan PDF</button>${S.admin?`<button class="btn btn2" onclick="xlsLoans()">Excel Log Peminjaman</button>`:''}</div>
+  <p class="text-xs text-slate-500">Berita acara peminjaman dicetak dari tab Peminjaman (tombol "Berita Acara"). Pada dialog cetak pilih "Simpan sebagai PDF".</p></div>`}
+function xls(name,h,rows){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['<html><head><meta charset="utf-8"></head><body>'+tableHTML(h,rows)+'</body></html>'],{type:'application/vnd.ms-excel'}));a.download=name+'_'+S.today+'.xls';document.body.appendChild(a);a.click();a.remove()}
+function xlsLoans(){xls('Log_Peminjaman',['ID','Pinjam','Rencana','Kembali','Peminjam','Kontak','Kegiatan','Barang','Jumlah','Kondisi Pinjam','Kondisi Kembali','Status','Catatan'],S.loans.map(l=>[l.id,l.tglPinjam,l.rencana,l.tglKembali,l.nama,l.kontak,l.kegiatan,l.namaBarang,l.jumlah,l.kPinjam,l.kKembali,l.status,l.catatan]))}
+function printHTML(h){$('printArea').innerHTML=h;window.print()}
+function printRekap(){const r=rekap();printHTML(`<div style="font-family:sans-serif;padding:16px"><h2>Rekap Inventaris Sie Perlengkapan Bidang II 2026</h2><p>${S.lapKat||'Semua divisi'} · ${S.today}</p>${tableHTML(r[0],r[1])}</div>`)}
+function printBA(id){const g=S.loans.filter(l=>l.id===id),h=g[0];
+  printHTML(`<div style="font-family:serif;padding:24px"><h2 style="text-align:center;margin:0">BERITA ACARA PEMINJAMAN BARANG</h2><p style="text-align:center;margin:0 0 16px">Sie Perlengkapan Bidang II – Periode 2026</p><p>No: ${esc(id)}<br>Peminjam: ${esc(h.nama)}${h.kontak?' ('+esc(h.kontak)+')':''}<br>Kegiatan: ${esc(h.kegiatan)}<br>Tanggal pinjam: ${h.tglPinjam} · Rencana kembali: ${h.rencana}${h.tglKembali?' · Kembali: '+h.tglKembali:''}</p>`+tableHTML(['No','Barang','Jumlah','Kondisi Pinjam','Kondisi Kembali'],g.map((x,i)=>[i+1,x.namaBarang,x.jumlah,x.kPinjam,x.kKembali||'-']))+`<table style="width:100%;margin-top:40px;text-align:center"><tr><td>Peminjam</td><td>Sie Perlengkapan</td></tr><tr><td style="height:70px"></td><td></td></tr><tr><td>( ${esc(h.nama)} )</td><td>( ................... )</td></tr></table></div>`)}
+
+/* ---------- login ---------- */
+function loginBtn(){if(S.admin){S.admin=false;S.pin='';S.pic='';return act(()=>Promise.resolve(),'Keluar dari mode admin')}
+  mdl(`<h3 class="font-bold mb-2">Login Admin (Sie Perlengkapan)</h3><input id="lp" type="password" class="inp mb-2" placeholder="PIN admin"><input id="ln" class="inp mb-2" placeholder="Nama (tercatat sebagai PIC)"><div class="flex gap-2"><button class="btn" onclick="doLogin()">Masuk</button><button class="btn btn2" onclick="closeM()">Batal</button></div>`)}
+async function doLogin(){S.pin=$('lp').value;S.pic=$('ln').value||'Admin';closeM();
+  try{await reload();if(!S.admin){S.pin='';toast('PIN salah',true)}else toast('Masuk sebagai admin')}catch(e){toast(e.message,true)}}
+reload().catch(e=>{$('app').innerHTML='<p class="p-6 text-center text-red-600">Gagal memuat: '+esc(e.message)+'<br>Pastikan Setup database sudah dijalankan.</p>'});
+</script></body></html>
